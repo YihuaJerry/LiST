@@ -1,0 +1,921 @@
+experiment:
+  name: "list_llava_v1_5_7b"
+  description: "LiST with LLaVA-v1.5-7B and prompt-level test-time LoRA fusion"
+
+paths:
+  checkpoints_root: "checkpoints/llava_v1_5_7b"
+  task_vectors_dir: "task_vectors/llava_v1_5_7b"
+  task_config_dir: "src/llava_v1_5_7b/config"
+  artifacts_dir: "artifacts/llava_v1_5_7b"
+  offline_artifacts_path: "artifacts/llava_v1_5_7b/offline_artifacts.pt"
+  runtime_output_dir: "results/llava_v1_5_7b"
+  base_model_path: "models/llava-v1.5-7b"
+  vision_tower_path: "models/clip-vit-large-patch14-336"
+  mm_mergebench_root: "data/MM-MergeBench"
+  task_vector_file_map: {}
+
+adapter_bank:
+  tasks:
+    - "scienceqa"
+    - "vizwiz"
+    - "imagenet"
+    - "vqav2"
+    - "iconqa"
+    - "flickr30k"
+    - "ocr_vqa"
+    - "rec_coco"
+
+representation:
+  use_lora_pca: true
+  lora_anchor_dim: 16
+  use_task_vector_proj: true
+  task_vector_proj_dim: 32
+
+task_vector_generation:
+  auto_generate_missing: true
+  split: "eval"
+  max_samples: 24
+  device: "cuda"
+  overwrite: true
+
+local_simplex:
+  similarity_metric: "cosine"
+  local_neighbor_k: 2
+  target_prior_mass: 0.90
+  neighbor_temperature: 0.20
+  covariance_eps: 1.0e-3
+
+runtime:
+  device: "cuda"
+  model_dtype: "float16"
+  attn_implementation: "auto"
+  checkpoint_selection_strategy: "best_only"
+
+online:
+  stochastic_passes: 4
+  entropy_temperature: 1.0
+  candidate_batch_size: 4
+  seed: 42
+  eval_split: "validation"
+  max_samples_per_task: 0
+
+  acceptance_margin: 0.02
+  feasibility_threshold: 0.0
+  normalization_scale_mode: "batch_mad_or_std"
+  normalization_min_scale: 1.0e-4
+
+  prior_constraint_threshold: 0.25
+  dist_constraint_threshold: 8.0
+  cons_constraint_threshold: 0.10
+  lagrange_prior: 0.60
+  lagrange_dist: 0.60
+  lagrange_cons: 0.40
+  penalty_rho: 0.50
+
+  stage1_sigma: 0.50
+  stage1_popsize: 12
+  stage1_max_steps: 8
+  stage1_early_stop_patience: 4
+  stage1_early_stop_min_delta: 1.0e-4
+
+  stage2_sigma: 0.10
+  stage2_popsize: 6
+  stage2_max_steps: 4
+  stage2_early_stop_patience: 2
+  stage2_early_stop_min_delta: 1.0e-4
+
+  generate_temperature: 0.0
+  generate_top_p: null
+  generate_num_beams: 1
+
+  task_overrides:
+    scienceqa:
+      candidate_batch_size: 6
+      stochastic_passes: 6
+      stage1_sigma: 0.35
+      stage2_sigma: 0.08
+    aokvqa:
+      candidate_batch_size: 6
+      stochastic_passes: 6
+      stage1_sigma: 0.35
+      stage2_sigma: 0.08
+    vizwiz:
+      stochastic_passes: 2
+      stage1_sigma: 0.25
+      stage2_sigma: 0.05
+    imagenet:
+      stochastic_passes: 4
+      stage1_sigma: 0.30
+      stage2_sigma: 0.08
+    imagenet_r:
+      stochastic_passes: 4
+      stage1_sigma: 0.30
+      stage2_sigma: 0.08
+    vqav2:
+      candidate_batch_size: 3
+      stochastic_passes: 4
+      stage1_sigma: 0.35
+      stage2_sigma: 0.08
+    iconqa:
+      stochastic_passes: 4
+      stage1_sigma: 0.30
+      stage2_sigma: 0.08
+    flickr30k:
+      stochastic_passes: 2
+      stage1_sigma: 0.25
+      stage2_sigma: 0.05
+    screen2words:
+      stochastic_passes: 2
+      stage1_sigma: 0.25
+      stage2_sigma: 0.05
+    rec_coco:
+      candidate_batch_size: 2
+      stochastic_passes: 4
+      stage1_sigma: 0.30
+      stage2_sigma: 0.08
+    ocr_vqa:
+      stochastic_passes: 4
+      stage1_sigma: 0.35
+      stage2_sigma: 0.08
+    tabmwp:
+      stochastic_passes: 4
+      stage1_sigma: 0.35
+      stage2_sigma: 0.08
+
+
+task_configs:
+  aokvqa:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Unseen_data/AOKVQA/val.json
+      image_folder: Unseen_data/AOKVQA
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_aokvqa
+      num_train_epochs: 6
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 250
+      checkpoint_top_k: 50
+      checkpoint_metric_name: acc
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: aokvqa
+      question_file: instructions/Unseen_data/AOKVQA/val.json
+      annotation_file: instructions/Unseen_data/AOKVQA/val.json
+      image_folder: Unseen_data/AOKVQA
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 2
+
+  flickr30k:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/Flickr30k/train_brief.json
+      image_folder: Seen_data/Flickr30k
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_flickr30k
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Average
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: flickr30k
+      question_file: instructions/Seen_data/Flickr30k/val_brief.json
+      annotation_file: instructions/Seen_data/Flickr30k/val_coco_type.json
+      image_folder: Seen_data/Flickr30k
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 1
+
+
+  iconqa:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/IconQA/train.json
+      image_folder: Seen_data/IconQA
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_iconqa
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Accuracy
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: iconqa
+      question_file: instructions/Seen_data/IconQA/val.json
+      annotation_file: instructions/Seen_data/IconQA/val.json
+      image_folder: Seen_data/IconQA
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 1
+
+
+  imagenet:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/ImageNet/train.json
+      image_folder: Seen_data/ImageNet
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_imagenet
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Accuracy
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: imagenet
+      question_file: instructions/Seen_data/ImageNet/test.json
+      annotation_file: instructions/Seen_data/ImageNet/test.json
+      image_folder: Seen_data/ImageNet
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 1024
+      num_workers: 4
+      batch_size: 2
+
+
+  imagenet_r:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Unseen_data/ImageNet-R/test.json
+      image_folder: Unseen_data
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_imagenet_r
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: acc
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: imagenet_r
+      question_file: instructions/Unseen_data/ImageNet-R/test.json
+      annotation_file: instructions/Unseen_data/ImageNet-R/test.json
+      image_folder: Unseen_data
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 2
+
+  ocr_vqa:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/OCRVQA/train.json
+      image_folder: Seen_data/OCR-VQA
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_ocr_vqa
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Accuracy
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: ocrvqa
+      question_file: instructions/Seen_data/OCRVQA/test.json
+      annotation_file: instructions/Seen_data/OCRVQA/test.json
+      image_folder: Seen_data/OCR-VQA
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 1
+
+
+  rec_coco:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/Grounding/train.json
+      image_folder: Seen_data/REC-COCO
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_rec_coco
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Accuracy
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: grounding
+      question_file: instructions/Seen_data/Grounding/test.json
+      annotation_file: instructions/Seen_data/Grounding/test.json
+      image_folder: Seen_data/REC-COCO
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 1024
+      num_workers: 4
+      batch_size: 2
+
+
+  scienceqa:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/ScienceQA/train.json
+      image_folder: Seen_data/ScienceQA/images
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_scienceqa
+      num_train_epochs: 6
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 250
+      checkpoint_top_k: 50
+      checkpoint_metric_name: acc
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: scienceqa
+      question_file: instructions/Seen_data/ScienceQA/test.json
+      base_dir: Seen_data/ScienceQA
+      image_folder: Seen_data/ScienceQA/images
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 1024
+      num_workers: 4
+      batch_size: 2
+
+
+  screen2words:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Unseen_data/Screen2words/test.json
+      image_folder: Unseen_data
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_screen2words
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Average
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: screen2words
+      question_file: instructions/Unseen_data/Screen2words/test.json
+      annotation_file: instructions/Unseen_data/Screen2words/test_coco_type.json
+      image_folder: Unseen_data
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 1
+
+  tabmwp:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Unseen_data/TabMWP/test.json
+      image_folder: Unseen_data
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_tabmwp
+      num_train_epochs: 6
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 250
+      checkpoint_top_k: 50
+      checkpoint_metric_name: acc
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: tabmwp
+      question_file: instructions/Unseen_data/TabMWP/test.json
+      annotation_file: instructions/Unseen_data/TabMWP/test.json
+      image_folder: Unseen_data
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 2
+
+  vizwiz:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/VizWiz/train.json
+      image_folder: Seen_data/VizWiz
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_vizwiz
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Average
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: vizwiz
+      question_file: instructions/Seen_data/VizWiz/val.json
+      annotation_file: instructions/Seen_data/VizWiz/val_coco_type.json
+      image_folder: Seen_data/VizWiz
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 128
+      num_workers: 4
+      batch_size: 1
+
+  vqav2:
+    deepspeed_config: ../scripts/zero2.json
+
+    lora:
+      enable: true
+      r: 8
+      alpha: 8
+      mm_projector_lr: 2e-5
+
+    model:
+      model_name_or_path: models/llava-v1.5-7b
+      version: v1
+      vision_tower: models/clip-vit-large-patch14-336
+      mm_projector_type: mlp2x_gelu
+      mm_vision_select_layer: -2
+      mm_use_im_start_end: false
+      mm_use_im_patch_token: false
+
+    data:
+      data_path: instructions/Seen_data/VQAv2/train.json
+      image_folder: Seen_data/VQAv2
+      image_aspect_ratio: pad
+      group_by_modality_length: true
+      cache_images_in_memory: false
+
+    training:
+      bf16: true
+      output_dir: checkpoints/llava_v1_5_7b/output_vqav2
+      num_train_epochs: 5
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 4
+      gradient_accumulation_steps: 1
+      evaluation_strategy: "no"
+      save_strategy: "no"
+      save_steps:
+      save_total_limit:
+      learning_rate: 2e-4
+      weight_decay: 0.0
+      warmup_ratio: 0.03
+      lr_scheduler_type: cosine
+      logging_steps: 1
+      tf32: true
+      model_max_length: 2048
+      gradient_checkpointing: true
+      dataloader_num_workers: 4
+      lazy_preprocess: true
+      report_to: none
+      checkpoint_total_count: 200
+      checkpoint_top_k: 50
+      checkpoint_metric_name: Accuracy
+      checkpoint_metric_greater_is_better: true
+
+    checkpoint_eval:
+      task: vqav2
+      question_file: instructions/Seen_data/VQAv2/val.json
+      annotation_file: instructions/Seen_data/VQAv2/val.json
+      image_folder: Seen_data/VQAv2
+      conv_mode: vicuna_v1
+      temperature: 0.0
+      num_beams: 1
+      max_new_tokens: 1024
+      num_workers: 4
+      batch_size: 2

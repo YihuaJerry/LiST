@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Local models, data, checkpoints, and experiment products.
+checkpoints/*
+!checkpoints/README.md
+data/
+models/
+task_vectors/
+artifacts/
+outputs/
+results/
+logs/
+wandb/
+*.safetensors
+*.bin
+*.pt
+*.pth

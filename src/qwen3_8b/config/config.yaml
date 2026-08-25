@@ -1,0 +1,1112 @@
+# LiST 默认配置：Qwen3-8B
+
+experiment:
+  # 实验名称，会用于结果目录与汇总命名
+  name: "list_qwen3_8b"
+  # 实验说明，仅用于人工阅读
+  description: "LiST on full GLUE with Qwen3-8B and separated MNLI splits"
+
+paths:
+  # LoRA checkpoint 根目录，默认复用上一层共享目录
+  checkpoints_root: "checkpoints/qwen3_8b"
+  # 本项目内任务向量目录
+  task_vectors_dir: "task_vectors/qwen3_8b"
+  # 单任务 YAML 配置目录
+  task_config_dir: "src/qwen3_8b/config"
+  # 离线工件输出目录
+  artifacts_dir: "artifacts/qwen3_8b"
+  # 离线工件文件路径
+  offline_artifacts_path: "artifacts/qwen3_8b/offline_artifacts.pt"
+  # 在线推断结果根目录
+  runtime_output_dir: "results/qwen3_8b"
+  # 服务器上的 GLUE 数据根目录
+  glue_data_root: "data/GLUE_Benchmark"
+  # 服务器上的 Qwen3-8B 主干模型目录
+  qwen_model_path: "models/Qwen3-8B"
+  # 手动指定任务向量文件时的覆盖映射，留空表示自动按任务名查找
+  task_vector_file_map: {}
+
+adapter_bank:
+  # Version8 固定使用完整 GLUE 任务集合，MNLI 两个 split 仍然分开，且每个任务只取最优 checkpoint
+  tasks:
+    - "cola"
+    - "mrpc"
+    - "qnli"
+    - "qqp"
+    - "rte"
+    - "sst2"
+    - "stsb"
+    - "wnli"
+    - "mnli_m"
+    - "mnli_mm"
+
+representation:
+  # 是否对 LoRA anchor 做 PCA
+  use_lora_pca: true
+  # LoRA anchor 的目标维度
+  lora_anchor_dim: 16
+  # 是否对任务向量再做投影
+  use_task_vector_proj: true
+  # 任务向量投影后的维度
+  task_vector_proj_dim: 32
+
+task_vector_generation:
+  # 离线构建时若发现缺失任务向量，是否自动补生成
+  auto_generate_missing: false
+  # 生成任务向量时使用的数据划分
+  split: "train"
+  # 生成任务向量时每个任务最多使用多少样本
+  max_samples: 30
+  # 生成任务向量时使用的设备
+  device: "cuda"
+  # 是否覆盖已有任务向量文件
+  overwrite: true
+
+local_simplex:
+  # 构建局部候选集合时的相似度度量
+  similarity_metric: "cosine"
+  # 每个目标任务额外选择多少个近邻任务
+  local_neighbor_k: 2
+  # 目标任务先验质量 rho；调高后 baseline 更接近原始目标 LoRA
+  target_prior_mass: 0.95
+  # 邻居 softmax 温度 eta
+  neighbor_temperature: 0.15
+  # 协方差稳定项 epsilon
+  covariance_eps: 1.0e-3
+
+online:
+  # 随机前向次数 M
+  stochastic_passes: 8
+  # 分类熵计算前的 softmax 温度
+  entropy_temperature: 1.0
+  # 一次并行评估多少个候选 delta
+  candidate_batch_size: 4
+  # 一次并行优化多少个验证样本
+  sample_batch_size: 16
+  # CMA-ES 全局随机种子
+  seed: 42
+  # 默认评估划分，validation 有标签，便于直接看指标
+  eval_split: "validation"
+  # 0 表示评估整个划分
+  max_samples_per_task: 0
+
+  # 回归任务当前使用的无标签代理目标
+  regression_surrogate: "mc_dropout_variance"
+  # 回归任务随机前向次数
+  regression_mc_samples: 4
+  # 最终指标计算时分类任务使用的前向次数；设为 1 表示确定性评测
+  final_eval_stochastic_passes: 1
+  # 最终指标计算时回归任务使用的前向次数；设为 1 表示确定性评测
+  final_eval_regression_mc_samples: 1
+
+  # 接受搜索结果所需的最小能量收益
+  acceptance_margin: 0.02
+  # 接受搜索结果时允许的最大归一化约束违反量
+  feasibility_threshold: 0.0
+  # 是否在接受搜索结果前，用更稳定的评测方式再复核一次
+  acceptance_recheck_enabled: true
+  # 接受复核时分类任务使用的前向次数；设为 1 表示确定性复核
+  acceptance_recheck_stochastic_passes: 1
+  # 接受复核时回归任务使用的前向次数；设为 1 表示确定性复核
+  acceptance_recheck_regression_mc_samples: 1
+
+  # 相对归一化所用的尺度估计方式
+  normalization_scale_mode: "batch_mad_or_std"
+  # 归一化尺度的最小下界，防止除零或尺度过小
+  normalization_min_scale: 1.0e-4
+
+  # prior 约束阈值 tau_prior
+  prior_constraint_threshold: 0.25
+  # dist 约束阈值 tau_dist
+  dist_constraint_threshold: 8.0
+  # cons 约束阈值 tau_cons
+  cons_constraint_threshold: 0.10
+
+  # prior 违反量的线性拉格朗日系数
+  lagrange_prior: 0.60
+  # dist 违反量的线性拉格朗日系数
+  lagrange_dist: 0.60
+  # cons 违反量的线性拉格朗日系数
+  lagrange_cons: 0.50
+  # 二次惩罚系数 rho
+  penalty_rho: 0.50
+
+  # CoLA 队列能量中一次使用多少个上下文样本
+  cola_buffer_size: 8
+  # CoLA 类别平衡项权重
+  cola_balance_weight: 0.50
+  # CoLA 正类先验；<0 表示从训练集自动估计
+  cola_class_prior: -1.0
+
+  # 第一阶段 CMA-ES 的初始 sigma
+  stage1_sigma: 0.50
+  # 第一阶段种群大小
+  stage1_popsize: 16
+  # 第一阶段最大迭代步数
+  stage1_max_steps: 10
+  # 第一阶段早停 patience
+  stage1_early_stop_patience: 5
+  # 第一阶段判定“有改进”的最小幅度
+  stage1_early_stop_min_delta: 1.0e-4
+
+  # 第二阶段 CMA-ES 的初始 sigma
+  stage2_sigma: 0.10
+  # 第二阶段种群大小
+  stage2_popsize: 8
+  # 第二阶段最大迭代步数
+  stage2_max_steps: 6
+  # 第二阶段早停 patience
+  stage2_early_stop_patience: 3
+  # 第二阶段判定“有改进”的最小幅度
+  stage2_early_stop_min_delta: 1.0e-4
+
+  # 针对具体任务的运行期覆盖参数
+  task_overrides:
+    cola:
+      stochastic_passes: 4
+      sample_batch_size: 4
+      candidate_batch_size: 4
+      cola_buffer_size: 8
+      cola_balance_weight: 0.45
+      acceptance_margin: 0.20
+      stage1_sigma: 0.10
+      stage1_popsize: 8
+      stage1_max_steps: 5
+      stage1_early_stop_patience: 3
+      stage2_sigma: 0.025
+      stage2_popsize: 4
+      stage2_max_steps: 2
+      stage2_early_stop_patience: 1
+      prior_constraint_threshold: 0.08
+      dist_constraint_threshold: 4.0
+      cons_constraint_threshold: 0.04
+    mrpc:
+      stochastic_passes: 4
+      candidate_batch_size: 8
+      acceptance_margin: 0.20
+      stage1_sigma: 0.25
+      stage1_popsize: 12
+      stage1_max_steps: 8
+      stage1_early_stop_patience: 4
+      stage2_sigma: 0.06
+      stage2_popsize: 6
+      stage2_max_steps: 4
+      stage2_early_stop_patience: 2
+      prior_constraint_threshold: 0.12
+      dist_constraint_threshold: 5.0
+      cons_constraint_threshold: 0.06
+    stsb:
+      regression_mc_samples: 12
+      candidate_batch_size: 8
+      acceptance_margin: 0.03
+      stage1_sigma: 0.20
+      stage1_popsize: 10
+      stage1_max_steps: 5
+      stage1_early_stop_patience: 3
+      stage2_sigma: 0.05
+      stage2_popsize: 6
+      stage2_max_steps: 3
+      stage2_early_stop_patience: 2
+      lagrange_cons: 0.0
+    qnli:
+      stochastic_passes: 2
+      acceptance_margin: 0.18
+      candidate_batch_size: 16
+      stage1_sigma: 0.08
+      stage1_popsize: 8
+      stage1_max_steps: 3
+      stage1_early_stop_patience: 2
+      stage2_sigma: 0.03
+      stage2_popsize: 4
+      stage2_max_steps: 2
+      stage2_early_stop_patience: 1
+      prior_constraint_threshold: 0.10
+      dist_constraint_threshold: 5.0
+      cons_constraint_threshold: 0.05
+    qqp:
+      stochastic_passes: 2
+      acceptance_margin: 0.20
+      candidate_batch_size: 16
+      stage1_sigma: 0.08
+      stage1_popsize: 6
+      stage1_max_steps: 2
+      stage1_early_stop_patience: 1
+      stage2_sigma: 0.03
+      stage2_popsize: 4
+      stage2_max_steps: 2
+      stage2_early_stop_patience: 1
+      prior_constraint_threshold: 0.10
+      dist_constraint_threshold: 5.0
+      cons_constraint_threshold: 0.05
+    rte:
+      stochastic_passes: 4
+      candidate_batch_size: 8
+      acceptance_margin: 0.20
+      stage1_sigma: 0.25
+      stage1_popsize: 12
+      stage1_max_steps: 8
+      stage1_early_stop_patience: 4
+      stage2_sigma: 0.06
+      stage2_popsize: 6
+      stage2_max_steps: 4
+      stage2_early_stop_patience: 2
+      prior_constraint_threshold: 0.12
+      dist_constraint_threshold: 5.0
+      cons_constraint_threshold: 0.06
+    sst2:
+      stochastic_passes: 4
+      candidate_batch_size: 8
+      acceptance_margin: 0.01
+      stage1_sigma: 0.45
+      stage1_popsize: 18
+      stage1_max_steps: 12
+      stage1_early_stop_patience: 6
+      stage2_sigma: 0.08
+      stage2_popsize: 10
+      stage2_max_steps: 8
+      stage2_early_stop_patience: 4
+    mnli_m:
+      stochastic_passes: 2
+      acceptance_margin: 0.04
+      candidate_batch_size: 16
+      stage1_sigma: 0.16
+      stage1_popsize: 8
+      stage1_max_steps: 3
+      stage1_early_stop_patience: 2
+      stage2_sigma: 0.04
+      stage2_popsize: 4
+      stage2_max_steps: 2
+      stage2_early_stop_patience: 1
+    mnli_mm:
+      stochastic_passes: 2
+      acceptance_margin: 0.04
+      candidate_batch_size: 16
+      stage1_sigma: 0.16
+      stage1_popsize: 8
+      stage1_max_steps: 3
+      stage1_early_stop_patience: 2
+      stage2_sigma: 0.04
+      stage2_popsize: 4
+      stage2_max_steps: 2
+      stage2_early_stop_patience: 1
+    wnli:
+      stochastic_passes: 4
+      sample_batch_size: 16
+      candidate_batch_size: 4
+      acceptance_margin: 0.03
+      stage1_sigma: 0.12
+      stage1_popsize: 8
+      stage1_max_steps: 4
+      stage1_early_stop_patience: 2
+      stage2_sigma: 0.03
+      stage2_popsize: 4
+      stage2_max_steps: 2
+      stage2_early_stop_patience: 1
+      prior_constraint_threshold: 0.15
+      dist_constraint_threshold: 6.0
+      cons_constraint_threshold: 0.06
+
+compress:
+  mode: "multi_branch"
+
+runtime:
+  # 未在命令行中显式指定任务时默认运行的任务
+  task_name: "sst2"
+  # 默认运行设备，服务器上优先用 GPU
+  device: "cuda"
+  # 是否优先走 datasets 官方读取方式
+  prefer_official_dataset: false
+  # 是否保留每步搜索轨迹；开启后会把可视化所需 step trace 一并写入 per_sample_results.jsonl，后续画图无需 replay
+  save_history: true
+  # 每个样本结果中额外保留前 k 个最大融合权重
+  per_sample_top_k_weights: 3
+
+
+task_configs:
+  cola:
+    experiment:
+      name: "cola_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on CoLA"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "cola"
+      display_name: "CoLA"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/cola/train.tsv"
+      dev_file: "data/GLUE_Benchmark/cola/dev.tsv"
+      test_file: "data/GLUE_Benchmark/cola/test.tsv"
+      text_columns: ["sentence"]
+      label_column: "label"
+      max_length: 128
+
+    metrics:
+      names: ["mcc"]
+      primary: "mcc"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 2
+      epochs: 500
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 10
+      eval_strategy: "epoch"
+      eval_steps: 1
+      save_strategy: "epoch"
+      save_steps: 1
+      save_total_limit: 3
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 3000
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+
+    output:
+      save_dir: "checkpoints/output_cola_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  mnli:
+    experiment:
+      name: "mnli_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on MNLI"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 3
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "mnli"
+      display_name: "MNLI"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/mnli/train.tsv"
+      dev_file: "data/GLUE_Benchmark/mnli/dev_matched.tsv"
+      test_file: "data/GLUE_Benchmark/mnli/test_matched.tsv"
+      text_columns: ["premise", "hypothesis"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 20
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 20
+      eval_strategy: "steps"
+      eval_steps: 61
+      save_strategy: "steps"
+      save_steps: 61
+      save_total_limit: 50
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 500
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+      resume_from_last_checkpoint: true
+
+    output:
+      save_dir: "checkpoints/output_mnli_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  mnli_m:
+    experiment:
+      name: "mnli_m_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on MNLI matched"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 3
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "mnli_m"
+      display_name: "MNLI-m"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/mnli/train.tsv"
+      dev_file: "data/GLUE_Benchmark/mnli/dev_matched.tsv"
+      test_file: "data/GLUE_Benchmark/mnli/test_matched.tsv"
+      text_columns: ["premise", "hypothesis"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 20
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 20
+      eval_strategy: "steps"
+      eval_steps: 61
+      save_strategy: "steps"
+      save_steps: 61
+      save_total_limit: 50
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 500
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+      resume_from_last_checkpoint: true
+
+    output:
+      save_dir: "checkpoints/output_mnli_m_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  mnli_mm:
+    experiment:
+      name: "mnli_mm_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on MNLI mismatched"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 3
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "mnli_mm"
+      display_name: "MNLI-mm"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/mnli/train.tsv"
+      dev_file: "data/GLUE_Benchmark/mnli/dev_mismatched.tsv"
+      test_file: "data/GLUE_Benchmark/mnli/test_mismatched.tsv"
+      text_columns: ["premise", "hypothesis"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 20
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 20
+      eval_strategy: "steps"
+      eval_steps: 61
+      save_strategy: "steps"
+      save_steps: 61
+      save_total_limit: 50
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 500
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+      resume_from_last_checkpoint: true
+
+    output:
+      save_dir: "checkpoints/output_mnli_mm_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  mrpc:
+    experiment:
+      name: "mrpc_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on MRPC"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "mrpc"
+      display_name: "MRPC"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/mrpc/train.tsv"
+      dev_file: "data/GLUE_Benchmark/mrpc/dev.tsv"
+      test_file: "data/GLUE_Benchmark/mrpc/test.tsv"
+      text_columns: ["sentence1", "sentence2"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy", "f1", "combined_score"]
+      primary: "combined_score"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 500
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 10
+      eval_strategy: "epoch"
+      eval_steps: 1
+      save_strategy: "epoch"
+      save_steps: 1
+      save_total_limit: 3
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 3000
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+
+    output:
+      save_dir: "checkpoints/output_mrpc_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  qnli:
+    experiment:
+      name: "qnli_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on QNLI"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "qnli"
+      display_name: "QNLI"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/qnli/train.tsv"
+      dev_file: "data/GLUE_Benchmark/qnli/dev.tsv"
+      test_file: "data/GLUE_Benchmark/qnli/test.tsv"
+      text_columns: ["question", "sentence"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 20
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 20
+      eval_strategy: "steps"
+      eval_steps: 16
+      save_strategy: "steps"
+      save_steps: 16
+      save_total_limit: 50
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 500
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+      resume_from_last_checkpoint: true
+
+    output:
+      save_dir: "checkpoints/output_qnli_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  qqp:
+    experiment:
+      name: "qqp_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on QQP"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "qqp"
+      display_name: "QQP"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/qqp/train.tsv"
+      dev_file: "data/GLUE_Benchmark/qqp/dev.tsv"
+      test_file: "data/GLUE_Benchmark/qqp/test.tsv"
+      text_columns: ["question1", "question2"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy", "f1", "combined_score"]
+      primary: "combined_score"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 20
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 20
+      eval_strategy: "steps"
+      eval_steps: 57
+      save_strategy: "steps"
+      save_steps: 57
+      save_total_limit: 50
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 500
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+      resume_from_last_checkpoint: true
+      ddp_find_unused_parameters: false
+
+    output:
+      save_dir: "checkpoints/output_qqp_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  rte:
+    experiment:
+      name: "rte_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on RTE"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "rte"
+      display_name: "RTE"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/rte/train.tsv"
+      dev_file: "data/GLUE_Benchmark/rte/dev.tsv"
+      test_file: "data/GLUE_Benchmark/rte/test.tsv"
+      text_columns: ["sentence1", "sentence2"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 500
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 10
+      eval_strategy: "epoch"
+      eval_steps: 1
+      save_strategy: "epoch"
+      save_steps: 1
+      save_total_limit: 3
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 3000
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+
+    output:
+      save_dir: "checkpoints/output_rte_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  sst2:
+    experiment:
+      name: "sst2_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on SST-2"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "sst2"
+      display_name: "SST-2"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/sst2/train.tsv"
+      dev_file: "data/GLUE_Benchmark/sst2/dev.tsv"
+      test_file: "data/GLUE_Benchmark/sst2/test.tsv"
+      text_columns: ["sentence"]
+      label_column: "label"
+      max_length: 128
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 4
+      epochs: 20
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 20
+      eval_strategy: "steps"
+      eval_steps: 21
+      save_strategy: "steps"
+      save_steps: 21
+      save_total_limit: 50
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 500
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+      resume_from_last_checkpoint: true
+
+    output:
+      save_dir: "checkpoints/output_sst2_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  stsb:
+    experiment:
+      name: "stsb_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on STS-B"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "regression"
+      num_labels: 1
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "stsb"
+      display_name: "STS-B"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/stsb/train.tsv"
+      dev_file: "data/GLUE_Benchmark/stsb/dev.tsv"
+      test_file: "data/GLUE_Benchmark/stsb/test.tsv"
+      text_columns: ["sentence1", "sentence2"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["pearson", "spearmanr", "combined_score"]
+      primary: "combined_score"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 500
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 10
+      eval_strategy: "epoch"
+      eval_steps: 1
+      save_strategy: "epoch"
+      save_steps: 1
+      save_total_limit: 3
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 3000
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+
+    output:
+      save_dir: "checkpoints/output_stsb_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
+
+  wnli:
+    experiment:
+      name: "wnli_lora_qwen3_8b"
+      description: "LoRA fine-tuning Qwen3-8B on WNLI"
+
+    model:
+      pretrained_checkpoint: "models/Qwen3-8B"
+      torch_dtype: "bfloat16"
+      low_cpu_mem_usage: true
+      ignore_mismatched_sizes: true
+      problem_type: "single_label_classification"
+      num_labels: 2
+
+    lora:
+      enabled: true
+      rank: 8
+      alpha: 8
+      dropout: 0.1
+      target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+      task_type: "SEQ_CLS"
+      bias: "none"
+
+    data:
+      task_name: "wnli"
+      display_name: "WNLI"
+      prefer_official_dataset: false
+      train_file: "data/GLUE_Benchmark/wnli/train.tsv"
+      dev_file: "data/GLUE_Benchmark/wnli/dev.tsv"
+      test_file: "data/GLUE_Benchmark/wnli/test.tsv"
+      text_columns: ["sentence1", "sentence2"]
+      label_column: "label"
+      max_length: 256
+
+    metrics:
+      names: ["accuracy"]
+      primary: "accuracy"
+      greater_is_better: true
+
+    training:
+      batch_size: 32
+      gradient_accumulation_steps: 8
+      epochs: 500
+      learning_rate: 2.0e-4
+      weight_decay: 0.01
+      warmup_ratio: 0.06
+      lr_scheduler: "cosine"
+      max_grad_norm: 1.0
+      seed: 42
+      cuda_device: 0
+      logging_steps: 5
+      eval_strategy: "epoch"
+      eval_steps: 1
+      save_strategy: "epoch"
+      save_steps: 1
+      save_total_limit: 3
+      checkpoint_top_k: 50
+      max_checkpoint_candidates: 3000
+      early_stopping_patience: 0
+      early_stopping_threshold: 0.0
+      dataloader_num_workers: 4
+      remove_unused_columns: false
+      bf16: true
+
+    output:
+      save_dir: "checkpoints/output_wnli_qwen3_8b"
+      log_file: "training.log"
+      summary_file: "training_summary.txt"
+      test_results_file: "test_results.txt"
+      test_prediction_summary_file: "test_prediction_summary.txt"
+      predictions_file: "test_predictions.tsv"
