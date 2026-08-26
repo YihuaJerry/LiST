@@ -28,6 +28,35 @@ conda activate LiST
 pip install -r requirements.txt
 ```
 
+## 主干模型
+
+<table border="1" cellspacing="0" cellpadding="6" style="border-collapse: collapse;">
+  <thead>
+    <tr>
+      <th align="center" style="border: 1px solid; text-align: center;">主干模型</th>
+      <th align="center" style="border: 1px solid; text-align: center;">链接</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" style="border: 1px solid; text-align: center;">DeepSeek-7B</td>
+      <td align="center" style="border: 1px solid; text-align: center;"><a href="https://huggingface.co/deepseek-ai/deepseek-llm-7b-base">DeepSeek 7B</a></td>
+    </tr>
+    <tr>
+      <td align="center" style="border: 1px solid; text-align: center;">Qwen3-8B</td>
+      <td align="center" style="border: 1px solid; text-align: center;"><a href="https://huggingface.co/Qwen/Qwen3-8B">Qwen3 8B</a></td>
+    </tr>
+    <tr>
+      <td align="center" style="border: 1px solid; text-align: center;">Qwen3-VL-8B</td>
+      <td align="center" style="border: 1px solid; text-align: center;"><a href="https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct">Qwen3-VL 8B</a></td>
+    </tr>
+    <tr>
+      <td align="center" style="border: 1px solid; text-align: center;">LLaVA-v1.5-7B</td>
+      <td align="center" style="border: 1px solid; text-align: center;"><a href="https://huggingface.co/liuhaotian/llava-v1.5-7b">LLaVA-v1.5 7B</a></td>
+    </tr>
+  </tbody>
+</table>
+
 ## 配置
 
 ```text
